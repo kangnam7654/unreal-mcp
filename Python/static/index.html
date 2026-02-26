@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unreal MCP Dashboard</title>
+  <style>
+    /* ── Reset & Base ──────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #1a1a2e;
+      --surface:     #16213e;
+      --accent:      #0f3460;
+      --highlight:   #e94560;
+      --text:        #eeeeee;
+      --text-muted:  #aaaaaa;
+      --border:      rgba(255,255,255,0.08);
+      --radius:      8px;
+      --radius-lg:   12px;
+      --transition:  0.18s ease;
+
+      --badge-debug:   #555;
+      --badge-info:    #1565c0;
+      --badge-warning: #e65100;
+      --badge-error:   #c62828;
+
+      --sidebar-w: 250px;
+      --topbar-h:  56px;
+      --logpanel-h: 220px;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--highlight); }
+
+    /* ── Layout Shell ──────────────────────────────────────────── */
+    .shell {
+      display: grid;
+      height: 100vh;
+      grid-template-rows: var(--topbar-h) 1fr var(--logpanel-h);
+      grid-template-columns: var(--sidebar-w) 1fr;
+      grid-template-areas:
+        "topbar  topbar"
+        "sidebar main"
+        "log     log";
+    }
+
+    /* ── Top Bar ───────────────────────────────────────────────── */
+    .topbar {
+      grid-area: topbar;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      z-index: 10;
+    }
+
+    .topbar-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .topbar-title .logo {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, var(--highlight), #9c27b0);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      background: var(--accent);
+      border-radius: 20px;
+      font-size: 12px;
+      color: var(--text-muted);
+      transition: background var(--transition);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef5350;
+      transition: background var(--transition), box-shadow var(--transition);
+      flex-shrink: 0;
+    }
+
+    .status-dot.connected {
+      background: #66bb6a;
+      box-shadow: 0 0 6px #66bb6a88;
+    }
+
+    .status-label { font-weight: 500; color: var(--text); }
+
+    /* ── Sidebar ───────────────────────────────────────────────── */
+    .sidebar {
+      grid-area: sidebar;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sidebar-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 8px 8px 4px;
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      background: transparent;
+      border: none;
+      border-radius: var(--radius);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--transition), color var(--transition);
+      text-align: left;
+    }
+
+    .nav-btn:hover {
+      background: var(--accent);
+      color: var(--text);
+    }
+
+    .nav-btn.active {
+      background: var(--highlight);
+      color: #fff;
+    }
+
+    .nav-btn .nav-icon {
+      font-size: 15px;
+      width: 20px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .nav-btn .nav-count {
+      margin-left: auto;
+      font-size: 10px;
+      background: rgba(255,255,255,0.12);
+      padding: 1px 6px;
+      border-radius: 10px;
+    }
+
+    .sidebar-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 8px 0;
+    }
+
+    /* ── Main Content ──────────────────────────────────────────── */
+    .main {
+      grid-area: main;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    .main-header {
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .main-title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .tool-count {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ── Tool Cards ────────────────────────────────────────────── */
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 16px;
+    }
+
+    .tool-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      transition: border-color var(--transition), transform var(--transition), box-shadow var(--transition);
+    }
+
+    .tool-card:hover {
+      border-color: var(--highlight);
+      box-shadow: 0 4px 20px rgba(233,69,96,0.15);
+      transform: translateY(-1px);
+    }
+
+    .tool-name {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 5px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .tool-description {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── Parameter Form ────────────────────────────────────────── */
+    .param-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .param-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .param-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .param-label .required-star {
+      color: var(--highlight);
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .param-label .param-type {
+      font-weight: 400;
+      font-size: 10px;
+      color: #666;
+      margin-left: auto;
+    }
+
+    .param-input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 7px 10px;
+      font-size: 13px;
+      width: 100%;
+      outline: none;
+      transition: border-color var(--transition);
+      font-family: inherit;
+    }
+
+    .param-input:focus {
+      border-color: var(--highlight);
+    }
+
+    .param-input::placeholder {
+      color: #555;
+    }
+
+    .param-input[type="number"] { -moz-appearance: textfield; }
+    .param-input[type="number"]::-webkit-inner-spin-button,
+    .param-input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+    /* Checkbox row */
+    .param-checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .param-checkbox {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--highlight);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* ── Execute Button ────────────────────────────────────────── */
+    .execute-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 16px;
+      background: var(--highlight);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity var(--transition), transform var(--transition);
+      min-width: 100px;
+    }
+
+    .execute-btn:hover { opacity: 0.88; }
+    .execute-btn:active { transform: scale(0.97); }
+
+    .execute-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 13px;
+      height: 13px;
+      border: 2px solid rgba(255,255,255,0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result Panel ──────────────────────────────────────────── */
+    .result-panel {
+      margin-top: 12px;
+    }
+
+    .result-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 0;
+      background: none;
+      border: none;
+      color: inherit;
+      transition: color var(--transition);
+    }
+
+    .result-toggle:hover { color: var(--text); }
+
+    .result-toggle .chevron {
+      display: inline-block;
+      transition: transform var(--transition);
+      font-size: 10px;
+    }
+
+    .result-toggle.open .chevron { transform: rotate(90deg); }
+
+    .result-toggle .result-status {
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+    }
+
+    .result-toggle .result-status.ok    { background: #1b5e20; color: #a5d6a7; }
+    .result-toggle .result-status.error { background: #b71c1c; color: #ef9a9a; }
+
+    .result-body {
+      display: none;
+      margin-top: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+      font-size: 12px;
+      color: #c5e1a5;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .result-body.visible { display: block; }
+
+    /* ── Demo Section ──────────────────────────────────────────── */
+    .demo-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+      padding: 10px 12px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+      transition: background var(--transition), border-color var(--transition);
+    }
+
+    .demo-btn:hover {
+      background: var(--accent);
+      border-color: var(--highlight);
+    }
+
+    .demo-btn .demo-title {
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .demo-btn .demo-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ── Demo Results overlay ──────────────────────────────────── */
+    .demo-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0,0,0,0.7);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+    }
+
+    .demo-overlay.visible { display: flex; }
+
+    .demo-modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      width: min(620px, 92vw);
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .demo-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .demo-modal-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .modal-close-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      transition: color var(--transition), background var(--transition);
+    }
+
+    .modal-close-btn:hover { color: var(--text); background: var(--accent); }
+
+    .demo-modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+      font-size: 12px;
+    }
+
+    .demo-step {
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      border-radius: var(--radius);
+      border-left: 3px solid var(--accent);
+    }
+
+    .demo-step.running { border-left-color: #ffa000; background: rgba(255,160,0,0.06); }
+    .demo-step.success { border-left-color: #66bb6a; background: rgba(102,187,106,0.06); }
+    .demo-step.fail    { border-left-color: #ef5350; background: rgba(239,83,80,0.06);  }
+
+    .demo-step-header {
+      font-weight: 600;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .demo-step-result {
+      color: #c5e1a5;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* ── Log Panel ─────────────────────────────────────────────── */
+    .logpanel {
+      grid-area: log;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+    }
+
+    .logpanel-resize {
+      height: 5px;
+      cursor: ns-resize;
+      background: transparent;
+      transition: background var(--transition);
+    }
+
+    .logpanel-resize:hover { background: var(--highlight); }
+
+    .logpanel-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .logpanel-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ws-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef5350;
+      transition: background var(--transition);
+    }
+
+    .ws-dot.connected { background: #66bb6a; box-shadow: 0 0 5px #66bb6a88; }
+
+    .logpanel-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    .log-action-btn {
+      padding: 4px 10px;
+      background: var(--accent);
+      border: none;
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background var(--transition), color var(--transition);
+    }
+
+    .log-action-btn:hover { background: var(--highlight); color: #fff; }
+
+    .log-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+    }
+
+    .log-line {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 16px;
+      font-family: 'Cascadia Code', 'Fira Code', 'Courier New', monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      transition: background 0.1s;
+    }
+
+    .log-line:hover { background: rgba(255,255,255,0.03); }
+
+    .log-ts {
+      color: #555;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 10.5px;
+    }
+
+    .log-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 3px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      letter-spacing: 0.04em;
+    }
+
+    .log-badge.DEBUG   { background: var(--badge-debug);   color: #ccc; }
+    .log-badge.INFO    { background: var(--badge-info);    color: #90caf9; }
+    .log-badge.WARNING { background: var(--badge-warning); color: #ffcc80; }
+    .log-badge.ERROR   { background: var(--badge-error);   color: #ef9a9a; }
+
+    .log-msg {
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+
+    .log-msg.ERROR { color: #ef9a9a; }
+    .log-msg.WARNING { color: #ffcc80; }
+
+    /* ── Empty / Loading States ────────────────────────────────── */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+      gap: 10px;
+    }
+
+    .empty-state .empty-icon { font-size: 40px; }
+    .empty-state .empty-title { font-size: 15px; font-weight: 600; }
+    .empty-state .empty-sub   { font-size: 12px; }
+
+    .skeleton-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+    }
+
+    .skeleton-line {
+      height: 12px;
+      background: linear-gradient(90deg, var(--accent) 25%, #1c2d55 50%, var(--accent) 75%);
+      background-size: 200% 100%;
+      border-radius: 4px;
+      animation: shimmer 1.4s infinite;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .skeleton-line.w-60 { width: 60%; margin-bottom: 10px; }
+    .skeleton-line.w-90 { width: 90%; margin-bottom: 6px; }
+    .skeleton-line.w-75 { width: 75%; }
+
+    /* ── Keyboard focus ────────────────────────────────────────── */
+    :focus-visible {
+      outline: 2px solid var(--highlight);
+      outline-offset: 2px;
+    }
+
+    /* ── Reduced motion ────────────────────────────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* ── Responsive ────────────────────────────────────────────── */
+    @media (min-width: 1600px) {
+      :root { --sidebar-w: 270px; }
+      .tools-grid { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+    }
+
+    @media (min-width: 2200px) {
+      .tools-grid { grid-template-columns: repeat(auto-fill, minmax(500px, 1fr)); }
+    }
+
+    @media (max-width: 1100px) {
+      :root { --sidebar-w: 210px; }
+      .tools-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell" id="shell">
+
+  <!-- ── Top Bar ─────────────────────────────────────────────── -->
+  <header class="topbar" role="banner">
+    <div class="topbar-title">
+      <div class="logo" aria-hidden="true">U</div>
+      <span>Unreal MCP Dashboard</span>
+    </div>
+    <div class="topbar-right">
+      <div class="status-indicator" role="status" aria-live="polite" aria-label="Connection status">
+        <div class="status-dot" id="statusDot"></div>
+        <span class="status-label" id="statusLabel">Connecting…</span>
+        <span id="statusDetail" style="font-size:11px;color:var(--text-muted);"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Sidebar ─────────────────────────────────────────────── -->
+  <nav class="sidebar" role="navigation" aria-label="Tool categories">
+    <div class="sidebar-section-label">Categories</div>
+    <div id="categoryNav"></div>
+
+    <div class="sidebar-divider"></div>
+
+    <div class="sidebar-section-label">Demo Scenarios</div>
+    <div id="demoNav"></div>
+  </nav>
+
+  <!-- ── Main ────────────────────────────────────────────────── -->
+  <main class="main" id="main" role="main">
+    <div class="empty-state" id="loadingState">
+      <div class="empty-icon">&#x2699;</div>
+      <div class="empty-title">Loading tools…</div>
+      <div class="empty-sub">Connecting to Unreal MCP server</div>
+    </div>
+    <div id="toolsView" style="display:none"></div>
+  </main>
+
+  <!-- ── Log Panel ───────────────────────────────────────────── -->
+  <div class="logpanel" id="logPanel" role="complementary" aria-label="Live logs">
+    <div class="logpanel-resize" id="resizeHandle" title="Drag to resize" aria-hidden="true"></div>
+    <div class="logpanel-header">
+      <div class="logpanel-title">
+        <div class="ws-dot" id="wsDot"></div>
+        Live Logs
+      </div>
+      <div class="logpanel-actions">
+        <button class="log-action-btn" id="scrollLockBtn" title="Toggle auto-scroll" aria-pressed="true">Auto-scroll</button>
+        <button class="log-action-btn" id="clearLogsBtn">Clear</button>
+      </div>
+    </div>
+    <div class="log-scroll" id="logScroll" role="log" aria-live="polite" aria-relevant="additions"></div>
+  </div>
+</div>
+
+<!-- ── Demo Modal ─────────────────────────────────────────── -->
+<div class="demo-overlay" id="demoOverlay" role="dialog" aria-modal="true" aria-labelledby="demoModalTitle">
+  <div class="demo-modal">
+    <div class="demo-modal-header">
+      <div class="demo-modal-title" id="demoModalTitle">Running Demo</div>
+      <button class="modal-close-btn" id="demoModalClose" aria-label="Close demo results">&times;</button>
+    </div>
+    <div class="demo-modal-body" id="demoModalBody"></div>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   Unreal MCP Dashboard — JavaScript
+   ================================================================ */
+
+(function () {
+  'use strict';
+
+  /* ── Config ──────────────────────────────────────────────────── */
+  const BASE   = '';   // same origin
+  const STATUS_INTERVAL_MS  = 3000;
+  const WS_RECONNECT_MS     = 5000;
+  const MAX_LOG_LINES       = 500;
+
+  const CATEGORY_ICONS = {
+    Editor:    '&#x270F;',
+    Blueprint: '&#x26A1;',
+    Node:      '&#x25C6;',
+    UMG:       '&#x1F5A5;',
+    Project:   '&#x1F4C1;',
+    Default:   '&#x2022;',
+  };
+
+  /* ── State ───────────────────────────────────────────────────── */
+  let categories      = {};  // { Editor: [...tools], ... }
+  let activeCategory  = null;
+  let demos           = [];
+  let ws              = null;
+  let wsConnected     = false;
+  let autoScroll      = true;
+  let logLineCount    = 0;
+
+  /* ── DOM refs ────────────────────────────────────────────────── */
+  const $  = id => document.getElementById(id);
+  const statusDot    = $('statusDot');
+  const statusLabel  = $('statusLabel');
+  const statusDetail = $('statusDetail');
+  const categoryNav  = $('categoryNav');
+  const demoNav      = $('demoNav');
+  const loadingState = $('loadingState');
+  const toolsView    = $('toolsView');
+  const logScroll    = $('logScroll');
+  const wsDot        = $('wsDot');
+  const demoOverlay  = $('demoOverlay');
+  const demoModalTitle = $('demoModalTitle');
+  const demoModalBody  = $('demoModalBody');
+
+  /* ── Utility ─────────────────────────────────────────────────── */
+  function escapeHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function prettyJson(obj) {
+    try { return JSON.stringify(obj, null, 2); }
+    catch { return String(obj); }
+  }
+
+  async function apiFetch(path, opts = {}) {
+    const res = await fetch(BASE + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`HTTP ${res.status}: ${text}`);
+    }
+    return res.json();
+  }
+
+  /* ── Status polling ──────────────────────────────────────────── */
+  async function fetchStatus() {
+    try {
+      const data = await apiFetch('/api/status');
+      const connected = Boolean(data.connected);
+      statusDot.classList.toggle('connected', connected);
+      statusLabel.textContent = connected ? 'Connected' : 'Disconnected';
+      statusDetail.textContent = connected
+        ? `${escapeHtml(data.host)}:${data.port}`
+        : '';
+    } catch {
+      statusDot.classList.remove('connected');
+      statusLabel.textContent = 'Unreachable';
+      statusDetail.textContent = '';
+    }
+  }
+
+  /* ── Tool loading ────────────────────────────────────────────── */
+  async function fetchTools() {
+    try {
+      const data = await apiFetch('/api/tools');
+      categories = data.categories || {};
+      const cats = Object.keys(categories);
+      if (cats.length === 0) {
+        showEmpty('No tools found', 'The server returned an empty tool list.');
+        return;
+      }
+      renderCategoryNav(cats);
+      // default to first category
+      selectCategory(cats[0]);
+    } catch (err) {
+      showEmpty('Failed to load tools', err.message);
+    }
+  }
+
+  async function fetchDemos() {
+    try {
+      const data = await apiFetch('/api/demos');
+      demos = data.demos || [];
+      renderDemoNav(demos);
+    } catch {
+      // demos are optional
+    }
+  }
+
+  /* ── Category Nav ────────────────────────────────────────────── */
+  function renderCategoryNav(cats) {
+    categoryNav.innerHTML = '';
+    cats.forEach(cat => {
+      const icon = CATEGORY_ICONS[cat] || CATEGORY_ICONS.Default;
+      const count = (categories[cat] || []).length;
+      const btn = document.createElement('button');
+      btn.className = 'nav-btn';
+      btn.dataset.category = cat;
+      btn.innerHTML = `
+        <span class="nav-icon" aria-hidden="true">${icon}</span>
+        <span>${escapeHtml(cat)}</span>
+        <span class="nav-count">${count}</span>`;
+      btn.addEventListener('click', () => selectCategory(cat));
+      btn.setAttribute('aria-label', `${cat} — ${count} tools`);
+      categoryNav.appendChild(btn);
+    });
+  }
+
+  function selectCategory(cat) {
+    activeCategory = cat;
+    // update nav
+    categoryNav.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.category === cat);
+    });
+    renderTools(categories[cat] || []);
+  }
+
+  /* ── Tools Rendering ─────────────────────────────────────────── */
+  function renderTools(tools) {
+    loadingState.style.display = 'none';
+    toolsView.style.display    = 'block';
+
+    if (tools.length === 0) {
+      toolsView.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">&#x1F6A7;</div>
+          <div class="empty-title">No tools in this category</div>
+        </div>`;
+      return;
+    }
+
+    const header = `
+      <div class="main-header">
+        <h1 class="main-title">${escapeHtml(activeCategory)}</h1>
+        <span class="tool-count">${tools.length} tool${tools.length !== 1 ? 's' : ''}</span>
+      </div>`;
+
+    const grid = document.createElement('div');
+    grid.className = 'tools-grid';
+    grid.setAttribute('role', 'list');
+
+    tools.forEach(tool => {
+      const card = buildToolCard(tool);
+      card.setAttribute('role', 'listitem');
+      grid.appendChild(card);
+    });
+
+    toolsView.innerHTML = header;
+    toolsView.appendChild(grid);
+  }
+
+  function buildToolCard(tool) {
+    const card = document.createElement('div');
+    card.className = 'tool-card';
+
+    const cardId = `tool-${tool.name.replace(/\W/g, '_')}`;
+    const resultId = `result-${cardId}`;
+
+    // Params
+    const params = Array.isArray(tool.parameters) ? tool.parameters : [];
+    const paramHtml = params.map(p => buildParamField(p, cardId)).join('');
+
+    card.innerHTML = `
+      <div class="tool-name">${escapeHtml(tool.name)}</div>
+      <div class="tool-description">${escapeHtml(tool.description || '')}</div>
+      ${params.length ? `<div class="param-list" id="params-${cardId}">${paramHtml}</div>` : ''}
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="execute-btn" id="exec-${cardId}" data-tool="${escapeHtml(tool.name)}">
+          Execute
+        </button>
+      </div>
+      <div class="result-panel" id="${resultId}" style="display:none">
+        <button class="result-toggle open" id="toggle-${cardId}" aria-expanded="true">
+          <span class="chevron">&#x25B6;</span>
+          Result
+          <span class="result-status" id="status-${cardId}"></span>
+        </button>
+        <pre class="result-body visible" id="body-${cardId}"></pre>
+      </div>`;
+
+    // Wire execute button
+    const execBtn = card.querySelector(`#exec-${cardId}`);
+    execBtn.addEventListener('click', () => executeTool(tool, cardId));
+
+    // Wire result toggle
+    const toggleBtn = card.querySelector(`#toggle-${cardId}`);
+    const resultBody = card.querySelector(`#body-${cardId}`);
+    toggleBtn.addEventListener('click', () => {
+      const open = toggleBtn.classList.toggle('open');
+      toggleBtn.setAttribute('aria-expanded', open);
+      resultBody.classList.toggle('visible', open);
+    });
+
+    return card;
+  }
+
+  function buildParamField(p, cardId) {
+    const required   = p.required === true;
+    const starHtml   = required ? `<span class="required-star" aria-label="required">*</span>` : '';
+    const typeLabel  = `<span class="param-type">${escapeHtml(p.type || 'any')}</span>`;
+    const inputId    = `p-${cardId}-${p.name.replace(/\W/g, '_')}`;
+    const isBoolean  = (p.type || '').toLowerCase() === 'boolean' || p.type === 'bool';
+    const isNumber   = ['number', 'integer', 'float', 'int'].includes((p.type || '').toLowerCase());
+    const isList     = ['list', 'array'].includes((p.type || '').toLowerCase());
+
+    let inputHtml;
+    if (isBoolean) {
+      const checked = p.default === true ? 'checked' : '';
+      inputHtml = `
+        <div class="param-checkbox-row">
+          <input class="param-checkbox" type="checkbox" id="${inputId}" data-param="${escapeHtml(p.name)}" ${checked}
+            aria-required="${required}">
+          <label for="${inputId}" style="font-size:12px;cursor:pointer">
+            ${p.default === true ? 'true' : 'false'}
+          </label>
+        </div>`;
+    } else if (isNumber) {
+      const def = p.default !== undefined && p.default !== null ? p.default : '';
+      inputHtml = `
+        <input class="param-input" type="number" id="${inputId}" data-param="${escapeHtml(p.name)}"
+          placeholder="${def !== '' ? def : 'number'}" value="${escapeHtml(String(def))}"
+          aria-required="${required}" aria-label="${escapeHtml(p.name)}">`;
+    } else if (isList) {
+      inputHtml = `
+        <input class="param-input" type="text" id="${inputId}" data-param="${escapeHtml(p.name)}"
+          placeholder='e.g. ["item1","item2"]'
+          aria-required="${required}" aria-label="${escapeHtml(p.name)}">`;
+    } else {
+      const def = p.default !== undefined && p.default !== null ? String(p.default) : '';
+      inputHtml = `
+        <input class="param-input" type="text" id="${inputId}" data-param="${escapeHtml(p.name)}"
+          placeholder="${escapeHtml(def || p.name)}" value="${escapeHtml(def)}"
+          aria-required="${required}" aria-label="${escapeHtml(p.name)}">`;
+    }
+
+    return `
+      <div class="param-row">
+        <label class="param-label" for="${inputId}">
+          ${escapeHtml(p.name)}${starHtml}
+          ${typeLabel}
+        </label>
+        ${inputHtml}
+      </div>`;
+  }
+
+  /* ── Tool Execution ──────────────────────────────────────────── */
+  async function executeTool(tool, cardId) {
+    const execBtn   = document.getElementById(`exec-${cardId}`);
+    const resultPanel = document.getElementById(`result-${cardId}`);
+    const resultBody  = document.getElementById(`body-${cardId}`);
+    const resultStatus = document.getElementById(`status-${cardId}`);
+    const toggleBtn   = document.getElementById(`toggle-${cardId}`);
+
+    // Collect params
+    const params = {};
+    const paramContainer = document.getElementById(`params-${cardId}`);
+    if (paramContainer) {
+      paramContainer.querySelectorAll('[data-param]').forEach(input => {
+        const name = input.dataset.param;
+        if (input.type === 'checkbox') {
+          params[name] = input.checked;
+        } else if (input.type === 'number') {
+          if (input.value !== '') params[name] = Number(input.value);
+        } else {
+          const v = input.value.trim();
+          if (v !== '') {
+            // try to parse JSON lists/objects
+            if ((v.startsWith('[') || v.startsWith('{'))) {
+              try { params[name] = JSON.parse(v); } catch { params[name] = v; }
+            } else {
+              params[name] = v;
+            }
+          }
+        }
+      });
+    }
+
+    // Loading state
+    execBtn.disabled = true;
+    execBtn.innerHTML = `<span class="spinner" aria-hidden="true"></span> Running…`;
+
+    try {
+      const data = await apiFetch(`/api/tools/${encodeURIComponent(tool.name)}`, {
+        method: 'POST',
+        body:   JSON.stringify(params),
+      });
+
+      resultPanel.style.display = 'block';
+      resultBody.textContent = prettyJson(data);
+      resultStatus.className  = 'result-status ok';
+      resultStatus.textContent = 'OK';
+      toggleBtn.classList.add('open');
+      toggleBtn.setAttribute('aria-expanded', 'true');
+      resultBody.classList.add('visible');
+
+      addLog('INFO', `Executed ${tool.name} successfully`);
+    } catch (err) {
+      resultPanel.style.display = 'block';
+      resultBody.textContent = String(err);
+      resultStatus.className  = 'result-status error';
+      resultStatus.textContent = 'Error';
+      toggleBtn.classList.add('open');
+      toggleBtn.setAttribute('aria-expanded', 'true');
+      resultBody.classList.add('visible');
+
+      addLog('ERROR', `Failed to execute ${tool.name}: ${err.message}`);
+    } finally {
+      execBtn.disabled = false;
+      execBtn.innerHTML = 'Execute';
+    }
+  }
+
+  /* ── Demo Nav ────────────────────────────────────────────────── */
+  function renderDemoNav(demoList) {
+    demoNav.innerHTML = '';
+    if (!demoList.length) {
+      demoNav.innerHTML = `<div style="padding:8px 8px;font-size:11px;color:var(--text-muted)">No demos available</div>`;
+      return;
+    }
+    demoList.forEach(demo => {
+      const btn = document.createElement('button');
+      btn.className = 'demo-btn';
+      btn.innerHTML = `
+        <span class="demo-title">${escapeHtml(demo.title || demo.name)}</span>
+        <span class="demo-desc">${escapeHtml(demo.description || '')}</span>`;
+      btn.addEventListener('click', () => runDemo(demo));
+      btn.setAttribute('aria-label', `Run demo: ${demo.title || demo.name}`);
+      demoNav.appendChild(btn);
+    });
+  }
+
+  async function runDemo(demo) {
+    demoModalTitle.textContent = `Demo: ${demo.title || demo.name}`;
+    demoModalBody.innerHTML    = '';
+    demoOverlay.classList.add('visible');
+    demoOverlay.focus();
+
+    // Optimistic skeleton for steps
+    const steps = Array.isArray(demo.steps) ? demo.steps : [];
+    const stepEls = steps.map((step, i) => {
+      const el = document.createElement('div');
+      el.className = 'demo-step running';
+      el.innerHTML = `
+        <div class="demo-step-header">Step ${i + 1} — ${escapeHtml(typeof step === 'string' ? step : (step.description || step.name || 'Step'))}</div>
+        <div class="demo-step-result">Running…</div>`;
+      demoModalBody.appendChild(el);
+      return el;
+    });
+
+    try {
+      const results = await apiFetch(`/api/demos/${encodeURIComponent(demo.name)}`, { method: 'POST' });
+      const resultList = Array.isArray(results) ? results : (results.results || [results]);
+
+      resultList.forEach((res, i) => {
+        const el = stepEls[i];
+        if (!el) return;
+        const ok = res.success !== false && !res.error;
+        el.className = `demo-step ${ok ? 'success' : 'fail'}`;
+        el.querySelector('.demo-step-result').textContent = prettyJson(res);
+      });
+    } catch (err) {
+      const errEl = document.createElement('div');
+      errEl.className = 'demo-step fail';
+      errEl.innerHTML = `
+        <div class="demo-step-header">Error</div>
+        <div class="demo-step-result">${escapeHtml(String(err))}</div>`;
+      demoModalBody.appendChild(errEl);
+    }
+  }
+
+  // Close demo modal
+  $('demoModalClose').addEventListener('click', () => {
+    demoOverlay.classList.remove('visible');
+  });
+  demoOverlay.addEventListener('click', e => {
+    if (e.target === demoOverlay) demoOverlay.classList.remove('visible');
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') demoOverlay.classList.remove('visible');
+  });
+
+  /* ── WebSocket logs ──────────────────────────────────────────── */
+  function connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url   = `${proto}//${location.host}/ws/logs`;
+
+    ws = new WebSocket(url);
+
+    ws.addEventListener('open', () => {
+      wsConnected = true;
+      wsDot.classList.add('connected');
+      addLog('DEBUG', 'WebSocket connected');
+    });
+
+    ws.addEventListener('message', e => {
+      try {
+        const msg = JSON.parse(e.data);
+        addLog(msg.level || 'INFO', msg.message || String(e.data), msg.timestamp);
+      } catch {
+        addLog('INFO', String(e.data));
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      wsConnected = false;
+      wsDot.classList.remove('connected');
+      addLog('WARNING', 'WebSocket disconnected — reconnecting in 5s…');
+      setTimeout(connectWS, WS_RECONNECT_MS);
+    });
+
+    ws.addEventListener('error', () => {
+      addLog('ERROR', 'WebSocket error');
+    });
+  }
+
+  /* ── Log Viewer ──────────────────────────────────────────────── */
+  function addLog(level, message, timestamp) {
+    const ts = timestamp || new Date().toISOString().replace('T', ' ').slice(0, 23);
+    const normalizedLevel = (level || 'INFO').toUpperCase();
+
+    // Evict oldest lines over limit
+    if (logLineCount >= MAX_LOG_LINES) {
+      const first = logScroll.firstElementChild;
+      if (first) { logScroll.removeChild(first); logLineCount--; }
+    }
+
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `
+      <span class="log-ts">${escapeHtml(ts)}</span>
+      <span class="log-badge ${normalizedLevel}">${normalizedLevel}</span>
+      <span class="log-msg ${normalizedLevel}">${escapeHtml(message)}</span>`;
+
+    logScroll.appendChild(line);
+    logLineCount++;
+
+    if (autoScroll) {
+      logScroll.scrollTop = logScroll.scrollHeight;
+    }
+  }
+
+  $('clearLogsBtn').addEventListener('click', () => {
+    logScroll.innerHTML = '';
+    logLineCount = 0;
+  });
+
+  const scrollLockBtn = $('scrollLockBtn');
+  scrollLockBtn.addEventListener('click', () => {
+    autoScroll = !autoScroll;
+    scrollLockBtn.style.color        = autoScroll ? '' : 'var(--highlight)';
+    scrollLockBtn.setAttribute('aria-pressed', autoScroll);
+  });
+
+  // Pause auto-scroll on manual scroll up
+  logScroll.addEventListener('scroll', () => {
+    const atBottom = logScroll.scrollHeight - logScroll.scrollTop <= logScroll.clientHeight + 20;
+    if (!atBottom && autoScroll) {
+      autoScroll = false;
+      scrollLockBtn.style.color = 'var(--highlight)';
+      scrollLockBtn.setAttribute('aria-pressed', 'false');
+    }
+  });
+
+  /* ── Log Panel Resize ────────────────────────────────────────── */
+  (function initResize() {
+    const handle   = $('resizeHandle');
+    const logPanel = $('logPanel');
+    const shell    = $('shell');
+    let dragging   = false;
+    let startY, startH;
+
+    handle.addEventListener('mousedown', e => {
+      dragging = true;
+      startY = e.clientY;
+      startH = logPanel.offsetHeight;
+      document.body.style.userSelect  = 'none';
+      document.body.style.cursor      = 'ns-resize';
+    });
+
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const delta  = startY - e.clientY;
+      const newH   = Math.min(Math.max(startH + delta, 100), window.innerHeight * 0.55);
+      shell.style.gridTemplateRows = `var(--topbar-h) 1fr ${newH}px`;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (dragging) {
+        dragging = false;
+        document.body.style.userSelect = '';
+        document.body.style.cursor     = '';
+      }
+    });
+  }());
+
+  /* ── Empty / loading helpers ─────────────────────────────────── */
+  function showEmpty(title, sub) {
+    loadingState.style.display = 'none';
+    toolsView.style.display    = 'block';
+    toolsView.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">&#x26A0;</div>
+        <div class="empty-title">${escapeHtml(title)}</div>
+        <div class="empty-sub">${escapeHtml(sub)}</div>
+      </div>`;
+  }
+
+  /* ── Init ────────────────────────────────────────────────────── */
+  async function init() {
+    addLog('INFO', 'Dashboard initializing…');
+
+    // Parallel: status + tools + demos
+    await Promise.all([fetchStatus(), fetchTools(), fetchDemos()]);
+
+    // Status polling
+    setInterval(fetchStatus, STATUS_INTERVAL_MS);
+
+    // WebSocket
+    connectWS();
+  }
+
+  init();
+}());
+</script>
+</body>
+</html>
